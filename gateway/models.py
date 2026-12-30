@@ -58,3 +58,21 @@ class Ollama(Model):
     def __call__(self, a):
         got = self.send(self.url + "/api/chat", {"model": self.name, "messages": a.messages, "stream": False, "options": {"temperature": a.temperature, "num_predict": a.max_tokens}})
         return self.finish(got["message"]["content"], a, got.get("prompt_eval_count"), got.get("eval_count"))
+
+
+class ChatServer(Model):
+    """vLLM, LM Studio, llama.cpp and many others. The key is read when it is needed and never printed."""
+
+    def __init__(self, name, url, key=None, send=post, **more):
+        super().__init__(name, **more)
+        self.url, self.key, self.send = url.rstrip("/"), key, send
+
+    def __repr__(self):
+        return f"ChatServer({self.name!r}, {self.url!r})"
+
+    def __call__(self, a):
+        key = self.key() if callable(self.key) else self.key
+        got = self.send(self.url + "/chat/completions", {"model": self.name, "messages": a.messages, "temperature": a.temperature, "max_tokens": a.max_tokens},
+                        {"Authorization": f"Bearer {key}"} if key else {})
+        use = got.get("usage") or {}
+        return self.finish(got["choices"][0]["message"]["content"] or "", a, use.get("prompt_tokens"), use.get("completion_tokens"))

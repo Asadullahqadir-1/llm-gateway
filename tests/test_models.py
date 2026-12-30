@@ -36,3 +36,15 @@ def test_web_errors():
         raise urllib.error.URLError("no route")
     with pytest.raises(Down, match="no route"):
         post("http://x", {}, opener=away)
+
+
+def test_chat_server():
+    from gateway.models import ChatServer
+    sent = []
+
+    def send(url, body, headers):
+        sent.append((url, headers))
+        return {"choices": [{"message": {"content": "ok"}}], "usage": {"prompt_tokens": 3, "completion_tokens": 1}}
+    m = ChatServer("m", "http://localhost:1234/v1/", key=lambda: "s3cret", send=send)
+    assert m(ask("x")).tokens_in == 3 and sent[0] == ("http://localhost:1234/v1/chat/completions", {"Authorization": "Bearer s3cret"})
+    assert "s3cret" not in repr(m)
