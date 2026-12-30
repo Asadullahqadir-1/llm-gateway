@@ -11,14 +11,15 @@ class NoModel(Trouble):
 
 
 class Gateway:
-    def __init__(self, models, retry=None, breaker=Breaker, clock=time.perf_counter):
+    def __init__(self, models, retry=None, breaker=Breaker, clock=time.perf_counter, route=None):
+        self.route = route or (lambda models, a: models)
         if not models:
             raise ValueError("give me at least one model")
         self.models, self.retry, self.clock = list(models), retry or Retry(), clock
         self.breakers = {m.name: breaker() for m in self.models}
 
     def order(self, a):
-        return self.models
+        return self.route(self.models, a)
 
     def __call__(self, a):
         tried = []
