@@ -28,3 +28,28 @@ class Rate:
             self.buckets[user] = (level - n, now)
             if len(self.buckets) > 10_000:
                 self.buckets = {u: b for u, b in self.buckets.items() if (now - b[1]) * self.speed < self.burst}
+
+
+class Budget:
+    """Money per user and day. The most it can cost is set aside before the question, the rest is given back after it."""
+
+    def __init__(self, per_day=1., day=lambda: time.strftime("%Y-%m-%d"), special=None):
+        self.per_day, self.day, self.special, self.lock, self.spent = per_day, day, special or {}, threading.Lock(), {}
+
+    def left(self, user):
+        return self.special.get(user, self.per_day) - self.spent.get((user, self.day()), 0.)
+
+    def hold(self, user, most):
+        with self.lock:
+            if most > self.left(user) + 1e-12:
+                raise TooMuch(f"{user} has only {max(0., self.left(user)):.4f} left for today")
+            key = (user, self.day())
+            self.spent = {k: v for k, v in self.spent.items() if k[1] == key[1]}
+            self.spent[key] = self.spent.get(key, 0.) + most
+            return key, most
+
+    def settle(self, held, real):
+        key, most = held
+        with self.lock:
+            if key in self.spent:
+                self.spent[key] += real - most

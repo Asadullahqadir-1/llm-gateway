@@ -16,3 +16,17 @@ def test_rate():
     r.take("a"), r.take("a")
     with pytest.raises(TooMuch):
         r.take("a")
+
+
+def test_budget():
+    from gateway.limits import Budget
+    today = ["1"]
+    b = Budget(1., day=lambda: today[0], special={"boss": 5.})
+    b.settle(b.hold("a", .8), .3)
+    assert b.left("a") == pytest.approx(.7)
+    b.hold("a", .7)
+    with pytest.raises(TooMuch, match="0.0000 left"):
+        b.hold("a", .1)
+    b.hold("boss", 4.)
+    today[0] = "2"
+    b.hold("a", 1.)
