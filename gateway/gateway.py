@@ -13,7 +13,8 @@ class NoModel(Trouble):
 
 
 class Gateway:
-    def __init__(self, models, retry=None, breaker=Breaker, clock=time.perf_counter, route=None, cache=None, rate=None, budget=None):
+    def __init__(self, models, retry=None, breaker=Breaker, clock=time.perf_counter, route=None, cache=None, rate=None, budget=None, log=None):
+        self.log = log
         self.cache, self.rate, self.budget, self.once = cache, rate, budget, Once()
         self.route = route or (lambda models, a: models)
         if not models:
@@ -25,6 +26,17 @@ class Gateway:
         return self.route(self.models, a)
 
     def __call__(self, a):
+        try:
+            r = self.take(a)
+        except Trouble as e:
+            if self.log:
+                self.log.add(a, why=f"{type(e).__name__}: {e}"[:200])
+            raise
+        if self.log:
+            self.log.add(a, r)
+        return r
+
+    def take(self, a):
         if self.rate:
             self.rate.take(a.user)
         if self.cache and (r := self.cache.get(a)):
