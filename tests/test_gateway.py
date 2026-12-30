@@ -32,3 +32,10 @@ def test_a_broken_model_is_skipped():
     for _ in range(5):
         g(ask("hi"))
     assert len(a.asked) == 3 and g(ask("hi")).tried == [("a", "has a pause")]
+
+
+def test_cache():
+    from gateway.cache import Cache
+    m = Pretend("a", price_out=9.)
+    g = Gateway([m], cache=Cache())
+    assert g(ask("hi")).cost > 0 and g(ask("hi")).cost == 0 and len(m.asked) == 1
