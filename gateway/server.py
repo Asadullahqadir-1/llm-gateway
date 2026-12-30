@@ -9,6 +9,7 @@ from .errors import Bad
 from .limits import TooMuch
 from .errors import Trouble
 from .report import report
+from .stream import events
 from .types import Ask
 
 
@@ -48,7 +49,8 @@ def handler(gate):
                 return self.reply(413, {"error": "too long"})
             try:
                 try:
-                    a = read(json.loads(self.rfile.read(size)))
+                    body = json.loads(self.rfile.read(size))
+                    a = read(body)
                 except ValueError:
                     raise Bad("this is not JSON") from None
                 r = gate(a)
@@ -58,6 +60,13 @@ def handler(gate):
                 return self.reply(429, {"error": str(e)}, [("Retry-After", str(max(1, round(e.wait))))])
             except Trouble as e:
                 return self.reply(502, {"error": str(e)})
+            if body.get("stream") is True:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                for e in events(r):
+                    self.wfile.write(e.encode())
+                return
             self.reply(200, {"object": "chat.completion", "created": int(time.time()), "model": r.model, "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": r.text}}],
                              "usage": {"prompt_tokens": r.tokens_in, "completion_tokens": r.tokens_out, "total_tokens": r.tokens_in + r.tokens_out}},
                        [("X-Cache", "hit" if r.cached else "miss"), ("X-Tried", str(len(r.tried) + 1))])
