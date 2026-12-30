@@ -1,0 +1,10 @@
+{
+  "models": [
+    {"kind": "ollama", "name": "qwen2.5:3b", "quality": 1, "room": 32000},
+    {"kind": "ollama", "name": "qwen2.5:14b", "quality": 3, "room": 32000}
+  ],
+  "route": "quality",
+  "cache": {"path": "answers.db", "keep": 86400},
+  "rate": {"per_minute": 30, "burst": 5},
+  "log": "calls.db"
+}
