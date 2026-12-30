@@ -39,3 +39,21 @@ def test_cache():
     m = Pretend("a", price_out=9.)
     g = Gateway([m], cache=Cache())
     assert g(ask("hi")).cost > 0 and g(ask("hi")).cost == 0 and len(m.asked) == 1
+
+
+def test_limits():
+    from gateway.limits import Budget, Rate, TooMuch
+    g = Gateway([Pretend("a", price_out=1000.)], rate=Rate(burst=2), budget=Budget(1.))
+    g(ask("hi", user="u"))
+    assert .99 < g.budget.left("u") < 1
+    g(ask("ho", user="u"))
+    with pytest.raises(TooMuch, match="too fast"):
+        g(ask("he", user="u"))
+
+
+def test_a_failed_question_costs_nothing():
+    from gateway.limits import Budget
+    g = Gateway([Pretend("a", [Down("x")], price_out=1000.)], quick, budget=Budget(1.))
+    with pytest.raises(NoModel):
+        g(ask("hi"))
+    assert g.budget.left("nobody") == 1.

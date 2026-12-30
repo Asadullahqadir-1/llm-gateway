@@ -3,6 +3,8 @@ import time
 
 from .breaker import Breaker
 from .errors import Bad, Down, Trouble
+from .models import guess
+from .once import Once
 from .retry import Retry
 
 
@@ -11,8 +13,8 @@ class NoModel(Trouble):
 
 
 class Gateway:
-    def __init__(self, models, retry=None, breaker=Breaker, clock=time.perf_counter, route=None, cache=None):
-        self.cache = cache
+    def __init__(self, models, retry=None, breaker=Breaker, clock=time.perf_counter, route=None, cache=None, rate=None, budget=None):
+        self.cache, self.rate, self.budget, self.once = cache, rate, budget, Once()
         self.route = route or (lambda models, a: models)
         if not models:
             raise ValueError("give me at least one model")
@@ -23,8 +25,20 @@ class Gateway:
         return self.route(self.models, a)
 
     def __call__(self, a):
+        if self.rate:
+            self.rate.take(a.user)
         if self.cache and (r := self.cache.get(a)):
             return r
+        held = self.budget.hold(a.user, max((m.cost(guess(a.text), a.max_tokens) for m in self.models), default=0.)) if self.budget else None
+        r = None
+        try:
+            r = self.once(a.key, lambda: self.answer(a)) if a.temperature == 0 else self.answer(a)
+            return r
+        finally:
+            if held:
+                self.budget.settle(held, r.cost if r else 0.)
+
+    def answer(self, a):
         tried = []
         for m in self.order(a):
             b = self.breakers[m.name]
